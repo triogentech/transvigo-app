@@ -186,6 +186,8 @@ export interface Ticket {
   createdAt: string;
   vehicle?: VehicleRef | null;
   driver?: { id: string; fullName: string } | null;
+  acknowledgedByUser?: { id: string; username: string } | null;
+  closedByUser?: { id: string; username: string } | null;
   assignedToUser?: {
     id: string;
     username: string;
@@ -201,7 +203,7 @@ export interface CreateTicketBody {
   tripId?: string | null;
   issueType: TicketIssueType;
   priority: TicketPriority;
-  title: string;
+  title?: string;
   description: string;
   location?: string | null;
 }

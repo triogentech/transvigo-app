@@ -29,6 +29,8 @@ export const resolveJobCard = (id: string) => api.put<JobCard>(`/api/job-cards/$
 export const assignJobCard = (id: string, supervisorId: string) =>
   api.put<JobCard>(`/api/job-cards/${id}`, { supervisorId }).then((r) => r.data);
 
+export const setJobCardGarage = (id: string, garageId: string) => api.put<JobCard>(`/api/job-cards/${id}`, { garageId }).then((r) => r.data);
+
 // ── Tickets (assignment) ──
 export const assignTicket = (id: string, assignedTo: string) =>
   api.put(`/api/tickets/${id}/assign`, { assignedTo }).then((r) => r.data);
