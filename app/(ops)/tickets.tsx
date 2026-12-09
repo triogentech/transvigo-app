@@ -1,17 +1,18 @@
 import { ZoomableImage } from '@/components/ui/ZoomableImage';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { fontSize, fontWeight, radius, spacing, useColors } from '@/theme';
 import { Card } from '@/components/ui/Card';
-import { Select } from '@/components/ui/Select';
+import { Button } from '@/components/ui/Button';
+import { ConfirmBottomSheet } from '@/components/ui/ConfirmBottomSheet';
+import { CardReplies } from '@/components/ops/CardReplies';
+import { getTicketMessages, postTicketMessage } from '@/api/tickets.api';
 import { OpsListScaffold } from '@/components/ops/OpsListScaffold';
 import { useOpsList } from '@/hooks/useOpsList';
 import { useMyWorkScope } from '@/hooks/useMyWorkScope';
 import { showToast } from '@/store/toast.store';
 import { errMessage, api } from '@/api/client';
-import * as ops from '@/api/ops.api';
 import type { Paginated, Ticket, TicketStatus } from '@/types/api.types';
-import type { SelectOption } from '@/types/ops.types';
 
 const STATUS: Record<TicketStatus, { label: string; color: string }> = {
   open: { label: 'Open', color: '#2563EB' },
@@ -20,7 +21,6 @@ const STATUS: Record<TicketStatus, { label: string; color: string }> = {
   resolved: { label: 'Resolved', color: '#16A34A' },
   closed: { label: 'Closed', color: '#9CA3AF' },
 };
-const STATUS_OPTS: SelectOption[] = (Object.keys(STATUS) as TicketStatus[]).map((s) => ({ value: s, label: STATUS[s].label }));
 const PRIORITY_COLOR: Record<string, string> = { critical: '#DC2626', high: '#EA580C', medium: '#D97706', low: '#9CA3AF' };
 
 export default function OpsTickets() {
@@ -32,27 +32,17 @@ export default function OpsTickets() {
     return res.data.data;
   }, [onlyMine, userId]);
   const { items, loading, error, reload } = useOpsList(fetchTickets);
-  const [assignees, setAssignees] = useState<SelectOption[]>([]);
+  const [closing, setClosing] = useState<Ticket | null>(null);
 
-  useEffect(() => { ops.getAssignees().then(setAssignees).catch(() => undefined); }, []);
-
-  const changeStatus = useCallback(async (id: string, status: TicketStatus) => {
+  const close = async (id: string) => {
     try {
-      await api.put(`/api/tickets/${id}/status`, { status });
+      await api.put(`/api/tickets/${id}/status`, { status: 'closed' });
+      showToast({ type: 'success', message: 'Ticket closed' });
       await reload();
     } catch (e) {
       showToast({ type: 'error', message: errMessage(e) });
     }
-  }, [reload]);
-
-  const assign = useCallback(async (id: string, assignedTo: string) => {
-    try {
-      await ops.assignTicket(id, assignedTo);
-      await reload();
-    } catch (e) {
-      showToast({ type: 'error', message: errMessage(e) });
-    }
-  }, [reload]);
+  };
 
   return (
     <OpsListScaffold
@@ -76,10 +66,33 @@ export default function OpsTickets() {
             {t.vehicle?.vehicleNumber ?? '—'} · <Text style={{ color: PRIORITY_COLOR[t.priority], fontWeight: fontWeight.semibold }}>{t.priority.toUpperCase()}</Text>
           </Text>
           {t.photoUrl ? <ZoomableImage uri={t.photoUrl} style={styles.photo} /> : null}
-          <Select value={t.status} onChange={(v) => changeStatus(t.id, v as TicketStatus)} options={STATUS_OPTS} label="Set status" />
-          <Select value={t.assignedToUser?.id ?? null} onChange={(v) => assign(t.id, v)} options={assignees} label="Assign to" placeholder="Unassigned" searchable />
+          {t.acknowledgedByUser ? <Text style={[styles.meta, { color: c.textTertiary }]}>Replied by {t.acknowledgedByUser.username}</Text> : null}
+          {t.closedByUser ? <Text style={[styles.meta, { color: c.textTertiary }]}>Closed by {t.closedByUser.username}</Text> : null}
+          <CardReplies
+            load={() => getTicketMessages(t.id)}
+            send={(body) => postTicketMessage(t.id, body)}
+            onSent={() => void reload()}
+            closedNote={t.status === 'resolved' || t.status === 'closed' ? 'This ticket is finished. No more replies.' : undefined}
+          />
+          {t.status !== 'closed' ? (
+            <Button variant="secondary" size="sm" leftIcon="checkmark-circle" onPress={() => setClosing(t)}>
+              Close ticket
+            </Button>
+          ) : null}
         </Card>
       ))}
+      <ConfirmBottomSheet
+        visible={closing !== null}
+        onClose={() => setClosing(null)}
+        onConfirm={() => {
+          const id = closing?.id;
+          setClosing(null);
+          if (id) void close(id);
+        }}
+        title="Close this ticket?"
+        message={closing?.ticketNumber ?? ''}
+        confirmLabel="Close ticket"
+      />
     </OpsListScaffold>
   );
 }

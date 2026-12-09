@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { fontSize, fontWeight, radius, spacing, useColors } from '@/theme';
+import { brand, fontSize, fontWeight, radius, spacing, useColors } from '@/theme';
+import { Button } from '@/components/ui/Button';
+import { ConfirmBottomSheet } from '@/components/ui/ConfirmBottomSheet';
+import { CardReplies } from '@/components/ops/CardReplies';
+import { VendorFormModal } from '@/components/ops/VendorFormModal';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
@@ -24,7 +28,6 @@ const STATUS: Record<JobCardStatus, { label: string; color: string }> = {
   closed: { label: 'Closed', color: '#16A34A' },
   cancelled: { label: 'Cancelled', color: '#9CA3AF' },
 };
-const STATUS_OPTS: SelectOption[] = (Object.keys(STATUS) as JobCardStatus[]).map((s) => ({ value: s, label: STATUS[s].label }));
 
 export default function OpsJobCards() {
   const c = useColors();
@@ -37,18 +40,19 @@ export default function OpsJobCards() {
   const [submitting, setSubmitting] = useState(false);
   const [vehicles, setVehicles] = useState<SelectOption[]>([]);
   const [garages, setGarages] = useState<SelectOption[]>([]);
-  const [assignees, setAssignees] = useState<SelectOption[]>([]);
+  // the card that asked for "+ New garage vendor", and the card being closed
+  const [newGarageFor, setNewGarageFor] = useState<string | null>(null);
+  const [closing, setClosing] = useState<{ id: string; number: string } | null>(null);
   const [form, setForm] = useState({ vehicleId: '', complaint: '', odo: '', garageId: '' });
 
   useEffect(() => {
     ops.getVehicleOptions().then(setVehicles).catch(() => undefined);
-    ops.getGarageOptions().then(setGarages).catch(() => undefined);
-    ops.getAssignees().then(setAssignees).catch(() => undefined);
+    ops.getVendorOptionsByType('garage').then(setGarages).catch(() => undefined);
   }, []);
 
-  const assign = async (id: string, supervisorId: string) => {
+  const setGarage = async (id: string, garageId: string) => {
     try {
-      await ops.assignJobCard(id, supervisorId);
+      await ops.setJobCardGarage(id, garageId);
       await reload();
     } catch (e) {
       showToast({ type: 'error', message: errMessage(e) });
@@ -112,8 +116,25 @@ export default function OpsJobCards() {
             {jc._count?.messages ? `${jc._count.messages} message${jc._count.messages === 1 ? '' : 's'} · ` : ''}Tap to open
           </Text>
           </Pressable>
-          <Select value={jc.status} onChange={(v) => changeStatus(jc.id, v as JobCardStatus)} options={STATUS_OPTS} label="Set status" />
-          <Select value={jc.supervisor?.id ?? null} onChange={(v) => assign(jc.id, v)} options={assignees} label="Assign to" placeholder="Unassigned" searchable />
+          <CardReplies
+            load={() => ops.getJobCardMessages(jc.id)}
+            send={(body) => ops.postJobCardMessage(jc.id, body)}
+            onSent={() => void reload()}
+            closedNote={jc.responseStatus === 'resolved' || jc.status === 'closed' || jc.status === 'cancelled' ? 'This job card is finished. No more replies.' : undefined}
+          />
+          {jc.status !== 'closed' && jc.status !== 'cancelled' ? (
+            <>
+              <Select value={jc.garage?.id ?? null} onChange={(v) => setGarage(jc.id, v)} options={garages} label="Assigned to garage vendor" placeholder="Not assigned" searchable />
+              <Pressable onPress={() => setNewGarageFor(jc.id)} hitSlop={8}>
+                <Text style={{ color: brand.teal, fontSize: fontSize.sm, fontWeight: fontWeight.semibold }}>+ New garage vendor</Text>
+              </Pressable>
+              <Button variant="secondary" size="sm" leftIcon="checkmark-circle" onPress={() => setClosing({ id: jc.id, number: jc.jobCardNumber })}>
+                Close job card
+              </Button>
+            </>
+          ) : jc.garage ? (
+            <Text style={[styles.meta, { color: c.textTertiary }]}>Garage: {jc.garage.name}</Text>
+          ) : null}
         </Card>
       ))}
 
@@ -123,6 +144,28 @@ export default function OpsJobCards() {
         <Input label="Entry Odometer (km)" value={form.odo} onChangeText={(v) => setForm((f) => ({ ...f, odo: v }))} keyboardType="numeric" placeholder="0" />
         <Select value={form.garageId || null} onChange={(v) => setForm((f) => ({ ...f, garageId: v }))} options={garages} label="Garage (optional)" placeholder="Unassigned" />
       </OpsModal>
+
+      <VendorFormModal
+        open={newGarageFor !== null}
+        fixedType="garage"
+        onClose={() => setNewGarageFor(null)}
+        onSaved={(v) => {
+          ops.getVendorOptionsByType('garage').then(setGarages).catch(() => undefined);
+          if (newGarageFor) void setGarage(newGarageFor, v.id);
+        }}
+      />
+      <ConfirmBottomSheet
+        visible={closing !== null}
+        onClose={() => setClosing(null)}
+        onConfirm={() => {
+          const id = closing?.id;
+          setClosing(null);
+          if (id) void changeStatus(id, 'closed');
+        }}
+        title="Close this job card?"
+        message={closing?.number ?? ''}
+        confirmLabel="Close job card"
+      />
     </OpsListScaffold>
   );
 }

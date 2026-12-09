@@ -1,3 +1,4 @@
+import { ackWindowLabel, PRIORITY } from '@/utils/maintenance';
 import { useEffect, useState } from 'react';
 import { Alert, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -49,7 +50,6 @@ export default function NewTicketScreen() {
   const [issueType, setIssueType] = useState<TicketIssueType | null>(null);
   const [otherIssue, setOtherIssue] = useState('');
   const [priority, setPriority] = useState<TicketPriority>('medium');
-  const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [location, setLocation] = useState('');
   const [photoUri, setPhotoUri] = useState<string | null>(null);
@@ -89,8 +89,7 @@ export default function NewTicketScreen() {
     const isOther = issueType === 'other';
     if (isOther && !otherIssue.trim()) return setError('Please specify the issue');
     // For "Other", the driver's free-text becomes the ticket title.
-    const effectiveTitle = isOther ? otherIssue.trim() : title.trim();
-    if (!effectiveTitle) return setError('Enter a short title');
+    const effectiveTitle = isOther ? otherIssue.trim() : undefined;
     if (!description.trim()) return setError('Describe the issue');
 
     const body: CreateTicketBody = {
@@ -196,14 +195,9 @@ export default function NewTicketScreen() {
             })}
           </View>
 
-          {priority === 'critical' ? (
-            <View style={[styles.warning, { backgroundColor: st.warningBg }]}>
-              <Ionicons name="warning" size={16} color={st.warning} />
-              <Text style={[styles.warningText, { color: st.warning }]}>
-                Critical tickets have a 4-hour SLA response time.
-              </Text>
-            </View>
-          ) : null}
+          <Text style={{ color: c.textSecondary, fontSize: fontSize.sm }}>
+            The office should reply within {ackWindowLabel(PRIORITY[priority].ackMinutes)}.
+          </Text>
 
           {issueType === 'other' ? (
             <Input
@@ -212,9 +206,7 @@ export default function NewTicketScreen() {
               onChangeText={setOtherIssue}
               placeholder="What is the issue?"
             />
-          ) : (
-            <Input label="Title" value={title} onChangeText={setTitle} placeholder="Brief description of the issue" />
-          )}
+          ) : null}
           <TextArea
             label="Description"
             value={description}

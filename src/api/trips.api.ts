@@ -86,9 +86,6 @@ export async function reportLocationDenied(id: string, stage: CaptureStage): Pro
 // ── Driver-created trips, touching points, attachments ──
 
 export interface NewTripBody {
-  tripNumber: string;
-  dispatchTime: string; // ISO
-  tatHours: number;
   startOdometer: number;
   vehicleId?: string;
 }
@@ -124,7 +121,7 @@ export async function uploadTouchingPhoto(tripId: string, pointId: string, stage
 export type AttachmentKind = 'start_odometer' | 'trip_sheet' | 'arrival_report';
 
 /** Uploads a photo for the trip: the start odometer, the trip sheet, or the arrival report. */
-export async function uploadAttachment(id: string, kind: AttachmentKind, uri: string): Promise<string> {
+export async function uploadAttachment(id: string, kind: AttachmentKind, uri: string, index = 0): Promise<string> {
   const form = new FormData();
   if (Platform.OS === 'web') {
     form.append('file', await (await fetch(uri)).blob(), `${kind}.jpg`);
@@ -132,7 +129,7 @@ export async function uploadAttachment(id: string, kind: AttachmentKind, uri: st
     form.append('file', { uri, name: `${kind}.jpg`, type: 'image/jpeg' } as unknown as Blob);
   }
   const res = await api.post<{ url: string }>(`/api/driver/trips/${id}/attachment`, form, {
-    params: { kind },
+    params: { kind, index },
     headers: { 'Content-Type': 'multipart/form-data' },
   });
   return res.data.url;

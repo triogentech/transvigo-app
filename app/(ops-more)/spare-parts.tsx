@@ -10,6 +10,8 @@ import { VendorFormModal } from '@/components/ops/VendorFormModal';
 import { useOpsList } from '@/hooks/useOpsList';
 import { showToast } from '@/store/toast.store';
 import { errMessage } from '@/api/client';
+import { useMyWorkScope } from '@/hooks/useMyWorkScope';
+import { Button } from '@/components/ui/Button';
 import * as ops from '@/api/ops.api';
 import type { JobCard, PaymentMode, SelectOption } from '@/types/ops.types';
 
@@ -22,6 +24,7 @@ const MODE_OPTS: SelectOption[] = [{ value: 'cash', label: 'Cash' }, { value: 'c
 export default function OpsSpareParts() {
   const c = useColors();
   const { items, loading, error, reload } = useOpsList(ops.getIssueSlips);
+  const { onlyMine, userId } = useMyWorkScope();
   const [open, setOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [form, setForm] = useState(EMPTY);
@@ -29,6 +32,8 @@ export default function OpsSpareParts() {
   const [vehicles, setVehicles] = useState<SelectOption[]>([]);
   const [openCards, setOpenCards] = useState<JobCard[] | null>(null);
   const [vendorForm, setVendorForm] = useState(false);
+  const [work, setWork] = useState('');
+  const [creatingCard, setCreatingCard] = useState(false);
   const [garages, setGarages] = useState<SelectOption[]>([]);
   const [vendors, setVendors] = useState<SelectOption[]>([]);
 
@@ -51,6 +56,20 @@ export default function OpsSpareParts() {
       .catch(() => setOpenCards([]));
   };
 
+  const createCard = async (): Promise<void> => {
+    if (!work.trim()) return showToast({ type: 'error', message: 'Write what work the job card is for' });
+    setCreatingCard(true);
+    try {
+      await ops.createJobCard({ vehicleId: form.vehicleId, driverComplaint: work.trim(), entryOdometer: 0, garageId: form.garageId || null, ...(onlyMine && userId ? { supervisorId: userId } : {}) });
+      setWork('');
+      pickVehicle(form.vehicleId);
+    } catch (e) {
+      showToast({ type: 'error', message: errMessage(e) });
+    } finally {
+      setCreatingCard(false);
+    }
+  };
+
   const setLine = (i: number, k: keyof Line, v: string) =>
     setLines((ls) => ls.map((l, idx) => (idx === i ? { ...l, [k]: v } : l)));
   const addLine = () => setLines((ls) => [...ls, { ...EMPTY_LINE }]);
@@ -62,6 +81,8 @@ export default function OpsSpareParts() {
 
   const submit = useCallback(async () => {
     if (!form.vehicleId) return showToast({ type: 'error', message: 'Select a vehicle' });
+    if (!form.jobCardId) return showToast({ type: 'error', message: 'Create a job card for this vehicle first' });
+    if (!form.vendorId) return showToast({ type: 'error', message: 'Select the spare parts vendor' });
     const valid = lines.filter((l) => l.partName.trim() && Number(l.qty) > 0);
     if (valid.length === 0) return showToast({ type: 'error', message: 'Add at least one part (name + qty)' });
     setSubmitting(true);
@@ -106,7 +127,13 @@ export default function OpsSpareParts() {
           openCards === null ? (
             <Text style={{ color: c.textTertiary, fontSize: fontSize.sm }}>Finding the open job card…</Text>
           ) : openCards.length === 0 ? (
-            <Text style={{ color: c.textSecondary, fontSize: fontSize.sm }}>No open job card for this vehicle. The slip is saved without one.</Text>
+            <View style={{ gap: 8 }}>
+              <Text style={{ color: st.warning, fontSize: fontSize.sm, fontWeight: fontWeight.semibold }}>No active job card for this vehicle. Create one first.</Text>
+              <Input label="Work for the new job card" value={work} onChangeText={setWork} placeholder="e.g. Brake repair" />
+              <Button variant="secondary" size="sm" leftIcon="add-circle" loading={creatingCard} onPress={() => void createCard()}>
+                Create job card
+              </Button>
+            </View>
           ) : (
             <Select
               value={form.jobCardId || null}
@@ -119,7 +146,7 @@ export default function OpsSpareParts() {
         ) : null}
         <Select value={form.paymentMode} onChange={(v) => setForm((f) => ({ ...f, paymentMode: v as PaymentMode }))} options={MODE_OPTS} label="Bought on" />
         <Select value={form.garageId || null} onChange={(v) => setForm((f) => ({ ...f, garageId: v }))} options={garages} label="Garage / workshop (optional)" placeholder="None" searchable />
-        <Select value={form.vendorId || null} onChange={(v) => setForm((f) => ({ ...f, vendorId: v }))} options={vendors} label="Spare parts vendor (optional)" placeholder="None" searchable />
+        <Select value={form.vendorId || null} onChange={(v) => setForm((f) => ({ ...f, vendorId: v }))} options={vendors} label="Spare parts vendor" placeholder="Select" searchable />
         <Pressable onPress={() => setVendorForm(true)} hitSlop={8}>
           <Text style={{ color: st.info, fontSize: fontSize.sm, fontWeight: fontWeight.semibold }}>+ New spare parts vendor</Text>
         </Pressable>

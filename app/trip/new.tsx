@@ -7,8 +7,8 @@ import { fontSize, radius, spacing, status as st, useColors } from '@/theme';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
-import { DateTimeField } from '@/components/ui/DateTimeField';
 import { PhotoField } from '@/components/trip/PhotoField';
+import { FundField, LocationLine, PhotoList, requestFund } from '@/components/trip/SimpleTripFields';
 import * as tripsApi from '@/api/trips.api';
 import { errMessage, isNetworkError } from '@/api/client';
 import { showToast } from '@/store/toast.store';
@@ -28,12 +28,10 @@ export default function NewTripScreen() {
   const { me } = useDriverMe();
   const { refresh } = useActiveTrip();
 
-  const [tripNumber, setTripNumber] = useState('');
-  const [dispatch, setDispatch] = useState(new Date());
-  const [tat, setTat] = useState('');
   const [odometer, setOdometer] = useState('');
   const [odoPhoto, setOdoPhoto] = useState<string | null>(null);
-  const [sheetPhoto, setSheetPhoto] = useState<string | null>(null);
+  const [sheetPhotos, setSheetPhotos] = useState<string[]>([]);
+  const [fund, setFund] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -44,38 +42,35 @@ export default function NewTripScreen() {
     if (busy) return;
     setError(null);
     const km = Number(odometer);
-    const tatHours = Number(tat.replace(',', '.'));
-    if (!tripNumber.trim()) return setError('Enter the RPS / trip number from the trip sheet');
-    if (!Number.isFinite(tatHours) || tatHours <= 0) return setError('Enter the TAT in hours (for example 36)');
     if (!odometer.trim() || !Number.isInteger(km) || km < 0) return setError('Enter the odometer reading in whole kilometres');
     if (km < minimum) return setError(`The odometer can’t be lower than the last reading (${minimum.toLocaleString('en-IN')} km)`);
     if (!odoPhoto) return setError('Take a photo of the odometer');
-    if (!sheetPhoto) return setError('Take a photo of the trip sheet');
+    if (sheetPhotos.length === 0) return setError('Take a photo of the trip sheet');
 
     setBusy(true);
     try {
       const trip = await tripsApi.createDriverTrip({
-        tripNumber: tripNumber.trim(),
-        dispatchTime: dispatch.toISOString(),
-        tatHours,
         startOdometer: km,
       });
       // The trip exists now. If a photo does not go through (bad network), it can be added from the trip screen.
       const failed: string[] = [];
-      for (const [kind, uri, name] of [
-        ['start_odometer', odoPhoto, 'odometer photo'],
-        ['trip_sheet', sheetPhoto, 'trip sheet photo'],
-      ] as const) {
+      try {
+        await tripsApi.uploadAttachment(trip.id, 'start_odometer', odoPhoto);
+      } catch {
+        failed.push('odometer photo');
+      }
+      for (const [i, uri] of sheetPhotos.entries()) {
         try {
-          await tripsApi.uploadAttachment(trip.id, kind, uri);
+          await tripsApi.uploadAttachment(trip.id, 'trip_sheet', uri, i);
         } catch {
-          failed.push(name);
+          failed.push(`trip sheet photo ${i + 1}`);
         }
       }
+      if (!(await requestFund(fund, trip))) failed.push('fund request (raise it from Report Issue)');
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       showToast({
         type: failed.length ? 'info' : 'success',
-        message: failed.length ? `Trip created. Add the ${failed.join(' and ')} from the trip screen.` : 'Trip created. The office will approve it.',
+        message: failed.length ? `Trip created, but these did not go through: ${failed.join(', ')}.` : 'Trip created. The office will approve it.',
       });
       void refresh();
       void useUpdateStore.getState().refreshActiveTrip();
@@ -102,9 +97,6 @@ export default function NewTripScreen() {
             </Text>
           </View>
 
-          <Input label="RPS / trip number" value={tripNumber} onChangeText={setTripNumber} autoCapitalize="characters" placeholder="From the trip sheet" leftIcon="document-text-outline" />
-          <DateTimeField label="Dispatch time" value={dispatch} onChange={setDispatch} />
-          <Input label="TAT (hours)" value={tat} onChangeText={(v) => setTat(v.replace(/[^0-9.,]/g, ''))} keyboardType="decimal-pad" placeholder="e.g. 36" leftIcon="timer-outline" />
           <Input
             label="Odometer reading (km)"
             value={odometer}
@@ -114,12 +106,14 @@ export default function NewTripScreen() {
             leftIcon="speedometer-outline"
           />
           <PhotoField label="Photo of the odometer" uri={odoPhoto} onChange={setOdoPhoto} />
-          <PhotoField label="Photo of the trip sheet" uri={sheetPhoto} onChange={setSheetPhoto} allowGallery />
+          <PhotoList label="Photo of the trip sheet" uris={sheetPhotos} onChange={setSheetPhotos} />
+          <LocationLine />
+          <FundField value={fund} onChange={setFund} />
 
           {error ? <Text style={{ color: st.danger, fontSize: fontSize.sm }}>{error}</Text> : null}
 
           <Button size="lg" fullWidth loading={busy} leftIcon="add-circle" onPress={() => void submit()}>
-            Create trip
+            Submit
           </Button>
         </ScrollView>
       </KeyboardAvoidingView>

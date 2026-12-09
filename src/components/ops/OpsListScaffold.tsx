@@ -32,7 +32,7 @@ export function OpsListScaffold({
         ) : null}
         <Text style={[styles.title, { color: c.textPrimary, flex: 1 }]}>{title}</Text>
         {onAdd ? (
-          <Pressable onPress={onAdd} hitSlop={10}>
+          <Pressable onPress={onAdd} hitSlop={10} accessibilityRole="button" accessibilityLabel="Add">
             <Ionicons name="add-circle" size={28} color={brand.teal} />
           </Pressable>
         ) : null}

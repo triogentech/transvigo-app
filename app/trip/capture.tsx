@@ -10,8 +10,7 @@ import { brand, fontSize, fontWeight, radius, spacing, status as st, useColors }
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
-import { DateTimeField } from '@/components/ui/DateTimeField';
-import { PhotoField } from '@/components/trip/PhotoField';
+import { FundField, LocationLine, PhotoList, requestFund } from '@/components/trip/SimpleTripFields';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import * as tripsApi from '@/api/trips.api';
 import { errMessage, isNetworkError } from '@/api/client';
@@ -44,9 +43,9 @@ export default function TripCaptureScreen() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [odometer, setOdometer] = useState('');
   const [photoUri, setPhotoUri] = useState<string | null>(null);
-  // Closing only: when the trip closed, and the arrival report.
-  const [closingTime, setClosingTime] = useState(new Date());
-  const [arrivalUri, setArrivalUri] = useState<string | null>(null);
+  // Closing only: the closing sheet / arrival report photos, and money to ask for.
+  const [arrivalUris, setArrivalUris] = useState<string[]>([]);
+  const [fund, setFund] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [locationIssue, setLocationIssue] = useState<LocationIssue | null>(null);
@@ -80,7 +79,7 @@ export default function TripCaptureScreen() {
     if (!odometer.trim() || !Number.isInteger(km) || km < 0) return setError('Enter the odometer reading in whole kilometres');
     if (km < minimum) return setError(`The odometer can’t be lower than the last reading (${minimum.toLocaleString('en-IN')} km)`);
     if (!photoUri) return setError('Take a photo of the odometer');
-    if (!isStart && !arrivalUri) return setError('Attach the arrival report');
+    if (!isStart && arrivalUris.length === 0) return setError('Take a photo of the closing sheet / arrival report');
 
     setBusy(true);
     try {
@@ -97,15 +96,16 @@ export default function TripCaptureScreen() {
         throw e;
       }
       await tripsApi.uploadOdometerPhoto(trip.id, isStart ? 'start' : 'end', photoUri);
-      if (!isStart && arrivalUri) await tripsApi.uploadAttachment(trip.id, 'arrival_report', arrivalUri);
+      if (!isStart) for (const [i, uri] of arrivalUris.entries()) await tripsApi.uploadAttachment(trip.id, 'arrival_report', uri, i);
       await tripsApi.updateTripStatus(
         trip.id,
         isStart ? 'in_transit' : 'completed',
         { odometer: km, ...coords },
-        isStart ? undefined : { actualEndTime: closingTime.toISOString() },
+        isStart ? undefined : { actualEndTime: new Date().toISOString() },
       );
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      showToast({ type: 'success', message: isStart ? 'Trip started' : 'Trip closed. The office will check and approve it.' });
+      const funded = isStart || (await requestFund(fund, trip));
+      showToast({ type: funded ? 'success' : 'info', message: isStart ? 'Trip started' : funded ? 'Trip closed. The office will check and approve it.' : 'Trip closed, but the fund request did not go through. Raise it from Report Issue.' });
       void useUpdateStore.getState().refreshActiveTrip(); // lets a pending mandatory update take over
       // Drivers can't open past trips: after completing, go Home.
       if (isStart) router.back();
@@ -168,24 +168,9 @@ export default function TripCaptureScreen() {
               )}
             </View>
 
-            {!isStart ? (
-              <>
-                <DateTimeField
-                  label="Closing time"
-                  value={closingTime}
-                  onChange={setClosingTime}
-                  minimumDate={trip.actualStartTime ? new Date(trip.actualStartTime) : undefined}
-                />
-                <PhotoField label="Arrival report" uri={arrivalUri} onChange={setArrivalUri} allowGallery />
-              </>
-            ) : null}
-
-            <View style={styles.locRow}>
-              <Ionicons name="location-outline" size={18} color={c.textTertiary} />
-              <Text style={[styles.sub, { color: c.textSecondary, flex: 1 }]}>
-                Your location is recorded when you {isStart ? 'start' : 'complete'} the trip.
-              </Text>
-            </View>
+            {!isStart ? <PhotoList label="Photo of the closing sheet / arrival report" uris={arrivalUris} onChange={setArrivalUris} /> : null}
+            <LocationLine />
+            {!isStart ? <FundField value={fund} onChange={setFund} /> : null}
 
             {locationIssue ? (
               <View style={[styles.alert, { borderColor: st.danger, backgroundColor: 'rgba(220,38,38,0.12)' }]}>
@@ -204,7 +189,7 @@ export default function TripCaptureScreen() {
             {error ? <Text style={{ color: st.danger, fontSize: fontSize.sm }}>{error}</Text> : null}
 
             <Button size="lg" fullWidth loading={busy} leftIcon={isStart ? 'play' : 'checkmark-circle'} onPress={() => void submit()}>
-              {isStart ? 'Start trip' : 'Complete trip'}
+              {isStart ? 'Start trip' : 'Submit'}
             </Button>
           </ScrollView>
         </KeyboardAvoidingView>
