@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { fontSize, fontWeight, radius, spacing, status as st, useColors } from '@/theme';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
-import { Select } from '@/components/ui/Select';
+import { TYRE_VENDORS, VEHICLES, Select } from '@/components/ui/Select';
 import { OpsListScaffold } from '@/components/ops/OpsListScaffold';
 import { OpsModal } from '@/components/ops/OpsModal';
 import { VendorFormModal } from '@/components/ops/VendorFormModal';
@@ -55,15 +55,9 @@ export default function OpsTyres() {
   const [open, setOpen] = useState(false);
   const [dir, setDir] = useState<TyreMovementDirection>('in');
   const [busy, setBusy] = useState(false);
-  const [vehicles, setVehicles] = useState<SelectOption[]>([]);
   const [form, setForm] = useState(EMPTY);
-  const [tyreVendors, setTyreVendors] = useState<SelectOption[]>([]);
+  const [vendorLabel, setVendorLabel] = useState<string | undefined>(undefined);
   const [vendorForm, setVendorForm] = useState(false);
-
-  useEffect(() => {
-    ops.getVehicleOptions().then(setVehicles).catch(() => undefined);
-    ops.getVendorOptionsByType('tyre_hub').then(setTyreVendors).catch(() => undefined);
-  }, []);
 
   const openLog = () => { setDir('in'); setForm({ ...EMPTY, nextStatus: 'in_use' }); setOpen(true); };
   const switchDir = (d: TyreMovementDirection) => {
@@ -140,7 +134,7 @@ export default function OpsTyres() {
           })}
         </View>
 
-        <Select value={form.vehicleId || null} onChange={(v) => setForm((f) => ({ ...f, vehicleId: v }))} options={vehicles} label="Vehicle No *" placeholder="Select vehicle" searchable />
+        <Select value={form.vehicleId || null} onChange={(v) => setForm((f) => ({ ...f, vehicleId: v }))} source={VEHICLES} label="Vehicle No *" placeholder="Select vehicle" />
         <Input label="Tyre Serial No *" value={form.serial} onChangeText={(v) => setForm((f) => ({ ...f, serial: v }))} placeholder="e.g. MRF-8921XX" />
         <Select value={form.position} onChange={(v) => setForm((f) => ({ ...f, position: v }))} options={POSITIONS} label="Position *" />
         <Input label="Odometer KM *" value={form.odo} onChangeText={(v) => setForm((f) => ({ ...f, odo: v }))} keyboardType="numeric" placeholder="KM reading" />
@@ -148,7 +142,7 @@ export default function OpsTyres() {
         {dir === 'in' ? (
           <>
             <Input label="Brand / Make" value={form.brand} onChangeText={(v) => setForm((f) => ({ ...f, brand: v }))} placeholder="e.g. MRF, CEAT" />
-            <Select value={form.vendorId || null} onChange={(v) => setForm((f) => ({ ...f, vendorId: v }))} options={tyreVendors} label="Tyre hub vendor * (needed for a new tyre)" placeholder="Select tyre hub vendor" searchable />
+            <Select value={form.vendorId || null} onChange={(v) => setForm((f) => ({ ...f, vendorId: v }))} source={TYRE_VENDORS} valueLabel={vendorLabel} label="Tyre hub vendor * (needed for a new tyre)" placeholder="Select tyre hub vendor" searchable />
             <Pressable onPress={() => setVendorForm(true)} hitSlop={8} accessibilityRole="button">
               <Text style={{ color: st.info, fontSize: fontSize.sm, fontWeight: fontWeight.semibold }}>Not in the list? + New tyre hub vendor</Text>
             </Pressable>
@@ -168,7 +162,7 @@ export default function OpsTyres() {
         fixedType="tyre_hub"
         onClose={() => setVendorForm(false)}
         onSaved={(v) => {
-          ops.getVendorOptionsByType('tyre_hub').then(setTyreVendors).catch(() => undefined);
+          setVendorLabel(v.name);
           setForm((f) => ({ ...f, vendorId: v.id }));
         }}
       />

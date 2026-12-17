@@ -6,7 +6,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { fontSize, fontWeight, radius, spacing, useColors } from '@/theme';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
-import { Select } from '@/components/ui/Select';
+import { JOB_CARDS, SUPPLIERS, VEHICLES, Select } from '@/components/ui/Select';
 import { OpsListScaffold } from '@/components/ops/OpsListScaffold';
 import { OpsModal } from '@/components/ops/OpsModal';
 import { useOpsList } from '@/hooks/useOpsList';
@@ -61,18 +61,10 @@ export default function OpsInvoices() {
   const { items, loading, error, reload } = useOpsList(ops.getInvoices);
   const [open, setOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [vehicles, setVehicles] = useState<SelectOption[]>([]);
-  const [jobCards, setJobCards] = useState<SelectOption[]>([]);
-  const [vendors, setVendors] = useState<SelectOption[]>([]);
+  const [vendorLabel, setVendorLabel] = useState<string | undefined>(undefined);
   const [vendorForm, setVendorForm] = useState(false);
   const [form, setForm] = useState(EMPTY);
   const [photoUri, setPhotoUri] = useState<string | null>(null);
-
-  useEffect(() => {
-    ops.getVehicleOptions().then(setVehicles).catch(() => undefined);
-    ops.getJobCardOptions().then(setJobCards).catch(() => undefined);
-    ops.getSupplierOptions().then(setVendors).catch(() => undefined);
-  }, []);
 
   const takePhoto = async (): Promise<void> => {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
@@ -152,12 +144,12 @@ export default function OpsInvoices() {
 
       <OpsModal open={open} onClose={() => setOpen(false)} title="Register Invoice" onSubmit={submit} submitting={submitting}>
         <Input label="Supplied Invoice #" value={form.invoiceNumber} onChangeText={(v) => setForm((f) => ({ ...f, invoiceNumber: v }))} placeholder="e.g. VMO-102" />
-        <Select value={form.vendorId || null} onChange={(v) => setForm((f) => ({ ...f, vendorId: v }))} options={vendors} label="Billing vendor (spare parts vendor or garage)" placeholder="Select" searchable />
+        <Select value={form.vendorId || null} onChange={(v) => setForm((f) => ({ ...f, vendorId: v }))} source={SUPPLIERS} valueLabel={vendorLabel} label="Billing vendor (spare parts vendor or garage)" placeholder="Select" searchable />
         <Pressable onPress={() => setVendorForm(true)} hitSlop={8}>
           <Text style={{ color: '#2563EB', fontSize: fontSize.sm, fontWeight: fontWeight.semibold }}>+ New vendor</Text>
         </Pressable>
-        <Select value={form.vehicleId || null} onChange={(v) => setForm((f) => ({ ...f, vehicleId: v }))} options={vehicles} label="Vehicle (optional)" placeholder="None" searchable />
-        <Select value={form.jobCardId || null} onChange={(v) => setForm((f) => ({ ...f, jobCardId: v }))} options={jobCards} label="Job Card (optional)" placeholder="None" searchable />
+        <Select value={form.vehicleId || null} onChange={(v) => setForm((f) => ({ ...f, vehicleId: v }))} source={VEHICLES} label="Vehicle (optional)" placeholder="None" searchable />
+        <Select value={form.jobCardId || null} onChange={(v) => setForm((f) => ({ ...f, jobCardId: v }))} source={JOB_CARDS} label="Job Card (optional)" placeholder="None" searchable />
         <Input label="Total Amount (₹)" value={form.totalAmount} onChangeText={(v) => setForm((f) => ({ ...f, totalAmount: v }))} keyboardType="numeric" />
         <Select value={form.paymentMode} onChange={(v) => setForm((f) => ({ ...f, paymentMode: v as PaymentMode }))} options={MODE_OPTS} label="Bought on" />
         <Input label="Paid so far (₹)" value={form.paidAmount} onChangeText={(v) => setForm((f) => ({ ...f, paidAmount: v }))} keyboardType="numeric" placeholder="0" />
@@ -184,7 +176,7 @@ export default function OpsInvoices() {
         allowedTypes={['spare_parts', 'garage']}
         onClose={() => setVendorForm(false)}
         onSaved={(v) => {
-          ops.getSupplierOptions().then(setVendors).catch(() => undefined);
+          setVendorLabel(v.name);
           setForm((f) => ({ ...f, vendorId: v.id }));
         }}
       />

@@ -40,6 +40,12 @@ export async function getServiceSchedules(
   return res.data.data;
 }
 
+/** One page of a dropdown list, searched on the server. */
+export async function getSelectPage(entity: string, params: Record<string, string>): Promise<{ data: SelectOption[]; hasMore: boolean }> {
+  const res = await api.get<{ data: SelectOption[]; hasMore: boolean }>(`/api/select/${entity}`, { params: { pageSize: '30', ...params } });
+  return res.data;
+}
+
 export async function getSelectOptions(
   entity: string,
   params: Record<string, string> = {},

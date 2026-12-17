@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { fontSize, fontWeight, spacing, status as st, useColors } from '@/theme';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
-import { Select } from '@/components/ui/Select';
+import { GARAGES, SPARE_VENDORS, VEHICLES, Select } from '@/components/ui/Select';
 import { OpsListScaffold } from '@/components/ops/OpsListScaffold';
 import { OpsModal } from '@/components/ops/OpsModal';
 import { VendorFormModal } from '@/components/ops/VendorFormModal';
@@ -29,18 +29,13 @@ export default function OpsSpareParts() {
   const [submitting, setSubmitting] = useState(false);
   const [form, setForm] = useState(EMPTY);
   const [lines, setLines] = useState<Line[]>([{ ...EMPTY_LINE }]);
-  const [vehicles, setVehicles] = useState<SelectOption[]>([]);
   const [openCards, setOpenCards] = useState<JobCard[] | null>(null);
+  const [vendorLabel, setVendorLabel] = useState<string | undefined>(undefined);
   const [vendorForm, setVendorForm] = useState(false);
   const [work, setWork] = useState('');
   const [creatingCard, setCreatingCard] = useState(false);
-  const [garages, setGarages] = useState<SelectOption[]>([]);
-  const [vendors, setVendors] = useState<SelectOption[]>([]);
 
   useEffect(() => {
-    ops.getVehicleOptions().then(setVehicles).catch(() => undefined);
-    ops.getVendorOptionsByType('garage').then(setGarages).catch(() => undefined);
-    ops.getVendorOptionsByType('spare_parts').then(setVendors).catch(() => undefined);
   }, []);
 
   // Choosing a vehicle fetches its open job card(s): the newest is linked, and the slip's cost is added to it.
@@ -122,7 +117,7 @@ export default function OpsSpareParts() {
       ))}
 
       <OpsModal open={open} onClose={() => setOpen(false)} title="New Issue Slip" onSubmit={submit} submitting={submitting} submitLabel="Create Slip">
-        <Select value={form.vehicleId || null} onChange={pickVehicle} options={vehicles} label="Vehicle" placeholder="Select" searchable />
+        <Select value={form.vehicleId || null} onChange={pickVehicle} source={VEHICLES} label="Vehicle" placeholder="Select" />
         {form.vehicleId ? (
           openCards === null ? (
             <Text style={{ color: c.textTertiary, fontSize: fontSize.sm }}>Finding the open job card…</Text>
@@ -145,8 +140,8 @@ export default function OpsSpareParts() {
           )
         ) : null}
         <Select value={form.paymentMode} onChange={(v) => setForm((f) => ({ ...f, paymentMode: v as PaymentMode }))} options={MODE_OPTS} label="Bought on" />
-        <Select value={form.garageId || null} onChange={(v) => setForm((f) => ({ ...f, garageId: v }))} options={garages} label="Garage / workshop (optional)" placeholder="None" searchable />
-        <Select value={form.vendorId || null} onChange={(v) => setForm((f) => ({ ...f, vendorId: v }))} options={vendors} label="Spare parts vendor" placeholder="Select" searchable />
+        <Select value={form.garageId || null} onChange={(v) => setForm((f) => ({ ...f, garageId: v }))} source={GARAGES} label="Garage / workshop (optional)" placeholder="None" />
+        <Select value={form.vendorId || null} onChange={(v) => setForm((f) => ({ ...f, vendorId: v }))} source={SPARE_VENDORS} valueLabel={vendorLabel} label="Spare parts vendor" placeholder="Select" />
         <Pressable onPress={() => setVendorForm(true)} hitSlop={8}>
           <Text style={{ color: st.info, fontSize: fontSize.sm, fontWeight: fontWeight.semibold }}>+ New spare parts vendor</Text>
         </Pressable>
@@ -180,7 +175,7 @@ export default function OpsSpareParts() {
         fixedType="spare_parts"
         onClose={() => setVendorForm(false)}
         onSaved={(v) => {
-          ops.getVendorOptionsByType('spare_parts').then(setVendors).catch(() => undefined);
+          setVendorLabel(v.name);
           setForm((f) => ({ ...f, vendorId: v.id }));
         }}
       />
