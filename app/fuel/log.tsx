@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { brand, fontFamily, fontSize, fontWeight, radius, spacing, status as st, useColors } from '@/theme';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { Input } from '@/components/ui/Input';
-import { Select, type SelectItem } from '@/components/ui/Select';
+import { STATIONS, TRIPS, Select } from '@/components/ui/Select';
 import { Button } from '@/components/ui/Button';
 import { DateField } from '@/components/ui/DateField';
 import * as fuelApi from '@/api/fuel-logs.api';
@@ -30,8 +30,8 @@ export default function LogFuelScreen() {
   const { tripId } = useLocalSearchParams<{ tripId?: string }>();
 
   const [vehicle, setVehicle] = useState<{ id: string; vehicleNumber: string } | null>(null);
-  const [stations, setStations] = useState<SelectItem[]>([]);
-  const [trips, setTrips] = useState<SelectItem[]>([]);
+  const [stationLabel, setStationLabel] = useState<string | undefined>(undefined);
+  const [tripLabel, setTripLabel] = useState<string | undefined>(undefined);
 
   const [date, setDate] = useState<Date>(() => new Date());
   const [stationId, setStationId] = useState<string | null>(null);
@@ -53,16 +53,15 @@ export default function LogFuelScreen() {
         /* /api/driver/me arrives in D12 */
       }
       try {
-        const [st, tr] = await Promise.all([
-          driverApi.getSelectOptions('fuel-stations'),
-          driverApi.getSelectOptions('trips'),
-        ]);
-        setStations(st.map((o) => ({ value: o.value, label: o.label })));
-        setTrips(tr.map((o) => ({ value: o.value, label: o.label })));
-        // Drivers only get their current trip back: attach to it by default.
-        if (!tripId && tr.length === 1) setSelectedTrip(tr[0]!.value);
+        // Drivers only get their current trip back: attach to it by default. A trip passed in keeps its number on the field.
+        const tr = (await driverApi.getSelectPage('trips', { page: '1' })).data;
+        const preset = tripId ? tr.find((t) => t.value === tripId) : tr.length === 1 ? tr[0] : undefined;
+        if (preset) {
+          setSelectedTrip(preset.value);
+          setTripLabel(preset.label);
+        } else if (tripId) setTripLabel('This trip');
       } catch {
-        /* selects best-effort */
+        /* best-effort */
       }
     })();
   }, []);
@@ -145,7 +144,9 @@ export default function LogFuelScreen() {
             label="Fuel station vendor *"
             value={stationId}
             onChange={setStationId}
-            options={stations}
+            source={STATIONS}
+            preload
+            valueLabel={stationLabel}
             placeholder="Select fuel station"
             searchable
           />
@@ -191,7 +192,8 @@ export default function LogFuelScreen() {
             label="Trip (optional)"
             value={selectedTrip}
             onChange={setSelectedTrip}
-            options={trips}
+            source={TRIPS}
+            valueLabel={tripLabel}
             placeholder="Link to a trip"
             searchable
           />
@@ -216,7 +218,7 @@ export default function LogFuelScreen() {
         open={addStation}
         onClose={() => setAddStation(false)}
         onSaved={(s) => {
-          setStations((list) => [...list, { value: s.id, label: `${s.name} · ${s.vendorCode}` }]);
+          setStationLabel(`${s.name} · ${s.vendorCode}`);
           setStationId(s.id);
         }}
       />

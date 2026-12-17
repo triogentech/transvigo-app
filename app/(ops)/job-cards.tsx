@@ -7,7 +7,7 @@ import { CardReplies } from '@/components/ops/CardReplies';
 import { VendorFormModal } from '@/components/ops/VendorFormModal';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
-import { Select } from '@/components/ui/Select';
+import { GARAGES, VEHICLES, Select } from '@/components/ui/Select';
 import { Pressable } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ReportMeta } from '@/components/maintenance/ReportMeta';
@@ -38,16 +38,12 @@ export default function OpsJobCards() {
   const { items, loading, error, reload } = useOpsList(fetchJobCards);
   const [open, setOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [vehicles, setVehicles] = useState<SelectOption[]>([]);
-  const [garages, setGarages] = useState<SelectOption[]>([]);
   // the card that asked for "+ New garage vendor", and the card being closed
   const [newGarageFor, setNewGarageFor] = useState<string | null>(null);
   const [closing, setClosing] = useState<{ id: string; number: string } | null>(null);
   const [form, setForm] = useState({ vehicleId: '', complaint: '', odo: '', garageId: '' });
 
   useEffect(() => {
-    ops.getVehicleOptions().then(setVehicles).catch(() => undefined);
-    ops.getVendorOptionsByType('garage').then(setGarages).catch(() => undefined);
   }, []);
 
   const setGarage = async (id: string, garageId: string) => {
@@ -124,7 +120,7 @@ export default function OpsJobCards() {
           />
           {jc.status !== 'closed' && jc.status !== 'cancelled' ? (
             <>
-              <Select value={jc.garage?.id ?? null} onChange={(v) => setGarage(jc.id, v)} options={garages} label="Assigned to garage vendor" placeholder="Not assigned" searchable />
+              <Select value={jc.garage?.id ?? null} onChange={(v) => setGarage(jc.id, v)} source={GARAGES} valueLabel={jc.garage?.name} label="Assigned to garage vendor" placeholder="Not assigned" />
               <Pressable onPress={() => setNewGarageFor(jc.id)} hitSlop={8}>
                 <Text style={{ color: brand.teal, fontSize: fontSize.sm, fontWeight: fontWeight.semibold }}>+ New garage vendor</Text>
               </Pressable>
@@ -139,10 +135,10 @@ export default function OpsJobCards() {
       ))}
 
       <OpsModal open={open} onClose={() => setOpen(false)} title="New Job Card" onSubmit={submit} submitting={submitting} submitLabel="Create">
-        <Select value={form.vehicleId || null} onChange={(v) => setForm((f) => ({ ...f, vehicleId: v }))} options={vehicles} label="Vehicle" placeholder="Select vehicle" searchable />
+        <Select value={form.vehicleId || null} onChange={(v) => setForm((f) => ({ ...f, vehicleId: v }))} source={VEHICLES} label="Vehicle" placeholder="Select vehicle" />
         <Input label="Driver Complaint" value={form.complaint} onChangeText={(v) => setForm((f) => ({ ...f, complaint: v }))} placeholder="What was reported?" multiline />
         <Input label="Entry Odometer (km)" value={form.odo} onChangeText={(v) => setForm((f) => ({ ...f, odo: v }))} keyboardType="numeric" placeholder="0" />
-        <Select value={form.garageId || null} onChange={(v) => setForm((f) => ({ ...f, garageId: v }))} options={garages} label="Garage (optional)" placeholder="Unassigned" />
+        <Select value={form.garageId || null} onChange={(v) => setForm((f) => ({ ...f, garageId: v }))} source={GARAGES} label="Garage (optional)" placeholder="Unassigned" />
       </OpsModal>
 
       <VendorFormModal
@@ -150,7 +146,6 @@ export default function OpsJobCards() {
         fixedType="garage"
         onClose={() => setNewGarageFor(null)}
         onSaved={(v) => {
-          ops.getVendorOptionsByType('garage').then(setGarages).catch(() => undefined);
           if (newGarageFor) void setGarage(newGarageFor, v.id);
         }}
       />
